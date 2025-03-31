@@ -67,7 +67,6 @@ int main(int argc, char* argv[])
     signal(SIGHUP, handle_signal);
     /* normal I/O event */
     signal(SIGPIPE, handle_sigpipe);
-    //ssize_t readret;
     socklen_t cli_size;
     struct sockaddr_in addr, cli_addr;
 
@@ -121,7 +120,6 @@ int main(int argc, char* argv[])
             return EXIT_FAILURE;
         }
         fprintf(stdout,"New connection from %s:%d\n",inet_ntoa(cli_addr.sin_addr),ntohs(cli_addr.sin_port));
-        //readret = 0;
 
         while(1)
         {
@@ -157,25 +155,18 @@ int main(int argc, char* argv[])
             fprintf(stdout,"Send back\n");
         } 
 
-        // if (readret == -1)
-        // {
-        //     close_socket(client_sock);
-        //     close_socket(sock);
-        //     fprintf(stderr, "Error reading from client socket.\n");
-        //     return EXIT_FAILURE;
-        // }
         memset(buf, 0, BUF_SIZE);
         switch (exception)
         {
-        case 501:
-            strcat(buf, "HTTP/1.1 501 Not Implemented\r\n\r\n");
-        case 400:
-            strcat(buf, "HTTP/1.1 400 Bad request\r\n\r\n");
-        default:
-            if (send(client_sock, buf, strlen(buf), 0) < 0){
-                fprintf(stdout,"Send back failed");
-                break;
-            }
+            case 501:
+                strcat(buf, "HTTP/1.1 501 Not Implemented\r\n\r\n");
+            case 400:
+                strcat(buf, "HTTP/1.1 400 Bad request\r\n\r\n");
+            default:
+                if (send(client_sock, buf, strlen(buf), 0) < 0){
+                    fprintf(stdout,"Send back failed");
+                    break;
+                }
             fprintf(stdout, "Send back\n");
         }
 
