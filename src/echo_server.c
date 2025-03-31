@@ -26,6 +26,7 @@
 
 int sock = -1, client_sock = -1;
 char buf[BUF_SIZE];
+int exception=200;
 
 int close_socket(int sock)
 {
@@ -109,6 +110,7 @@ int main(int argc, char* argv[])
     /* finally, loop waiting for input and then write it back */
     while (1)
     {
+        exception=200;
         cli_size = sizeof(cli_addr);
         fprintf(stdout,"Waiting for connection...\n");
         client_sock = accept(sock, (struct sockaddr *) &cli_addr,&cli_size);
@@ -129,11 +131,11 @@ int main(int argc, char* argv[])
             fprintf(stdout,"Received (total %d bytes):%s \n",readret,buf); 
             //strcat(buf,"(echo back)\r\n");
             Request* request=parse(buf,readret,sock);
+
             if(request==NULL){
-                fprintf(stdout,"No request reached.\n");
+                exception=400;
                 break;
             }
-
 
             int isImplement=0;
             if(!strcmp(request->http_method,"GET")){
@@ -145,8 +147,10 @@ int main(int argc, char* argv[])
             if(!strcmp(request->http_method,"POST")){
                 isImplement=1;
             }
-            if(!isImplement)
-                strcat(buf,"HTTP/1.1 501 Not Implemented\r\n\r\n");
+            if(!isImplement){
+                exception=501;
+                break;
+            }
 
 
             if(send(client_sock, buf, strlen(buf), 0) < 0)break;
@@ -160,6 +164,20 @@ int main(int argc, char* argv[])
         //     fprintf(stderr, "Error reading from client socket.\n");
         //     return EXIT_FAILURE;
         // }
+        memset(buf, 0, BUF_SIZE);
+        switch (exception)
+        {
+        case 501:
+            strcat(buf, "HTTP/1.1 501 Not Implemented\r\n\r\n");
+        case 400:
+            strcat(buf, "HTTP/1.1 400 Bad request\r\n\r\n");
+        default:
+            if (send(client_sock, buf, strlen(buf), 0) < 0){
+                fprintf(stdout,"Send back failed");
+                break;
+            }
+            fprintf(stdout, "Send back\n");
+        }
 
         if (close_socket(client_sock))
         {
