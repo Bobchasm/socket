@@ -202,9 +202,15 @@ request_line: token t_sp text t_sp text t_crlf {
     strcpy(parsing_request->http_method, $1);
 	strcpy(parsing_request->http_uri, $3);
 	strcpy(parsing_request->http_version, $5);
-}
+};
 
 request_header: token ows t_colon ows text ows t_crlf {
+	YPRINTF("request_Header:\n%s\n%s\n",$1,$5);
+    strcpy(parsing_request->headers[parsing_request->header_count].header_name, $1);
+	strcpy(parsing_request->headers[parsing_request->header_count].header_value, $5);
+	parsing_request->header_count++;
+};|
+token ows t_colon ows text ows t_crlf request_header{
 	YPRINTF("request_Header:\n%s\n%s\n",$1,$5);
     strcpy(parsing_request->headers[parsing_request->header_count].header_name, $1);
 	strcpy(parsing_request->headers[parsing_request->header_count].header_value, $5);
@@ -235,4 +241,5 @@ void set_parsing_options(char *buf, size_t siz, Request *request)
     parsing_request = request;
 }
 
-void yyerror (const char *s) {fprintf (stderr, "%s\n", s);}
+void yyerror (const char *s) {fprintf (stderr, "%s\n", s);
+	yylex_destroy();}

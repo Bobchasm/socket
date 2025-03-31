@@ -63,6 +63,10 @@ int main(int argc, char* argv[])
     char msg[BUF_SIZE]; 
     //fgets(msg, BUF_SIZE, stdin);
     const int fd_in = open(argv[3], O_RDONLY);
+    if(fd_in < 0) {
+		printf("Failed to open the file\n");
+		return 0;
+	}
     const int readRet = (int) read(fd_in, msg, BUFSIZ);
     
     int bytes_received;

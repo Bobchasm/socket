@@ -127,12 +127,13 @@ int main(int argc, char* argv[])
             int readret = recv(client_sock, buf, BUF_SIZE, 0);
             if (readret <0)break;
             fprintf(stdout,"Received (total %d bytes):%s \n",readret,buf); 
-            strcat(buf,"(echo back)\r\n");
+            //strcat(buf,"(echo back)\r\n");
             Request* request=parse(buf,readret,sock);
             if(request==NULL){
                 fprintf(stdout,"No request reached.\n");
                 break;
             }
+
 
             int isImplement=0;
             if(!strcmp(request->http_method,"GET")){
