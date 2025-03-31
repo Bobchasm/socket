@@ -160,15 +160,17 @@ int main(int argc, char* argv[])
         {
             case 501:
                 strcat(buf, "HTTP/1.1 501 Not Implemented\r\n\r\n");
+                break;
             case 400:
                 strcat(buf, "HTTP/1.1 400 Bad request\r\n\r\n");
-            default:
-                if (send(client_sock, buf, strlen(buf), 0) < 0){
-                    fprintf(stdout,"Send back failed");
-                    break;
-                }
-            fprintf(stdout, "Send back\n");
+                break;
         }
+
+        if (send(client_sock, buf, strlen(buf), 0) < 0){
+            fprintf(stdout,"Send back failed");
+            break;
+        }
+        fprintf(stdout, "Send back\n");
 
         if (close_socket(client_sock))
         {
