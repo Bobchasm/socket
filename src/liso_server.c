@@ -174,7 +174,7 @@ int main(int argc, char *argv[]) {
                     default:
                         fprintf(stdout,"No matched errno.\n");
                     }
-                    exception=400;
+                    exception=404;
                     memset(buf, 0, BUF_SIZE);
                     break;
                 }
