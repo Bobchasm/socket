@@ -31,21 +31,19 @@
 
 int sock = -1, client_sock = -1;
 char buf[BUF_SIZE];
+
 int exception=200;
 const int MAX_RESPINSEBODY_BYTE=81920;
 char** wkdays={"Mon, ","Tue, ","Wed, ","Thu, ","Fri, ","Sat, ","Sun, "};
 char** months={" Jan "," Feb "," Mar "," Apr "," May "," Jun "," Jul "," Aug "," Sep " ," Oct "," Nov "," Dec "};
 
-int close_socket(int sock)
-{
-    if (close(sock))
-    {
+int close_socket(int sock) {
+    if (close(sock)) {
         fprintf(stderr, "Failed closing socket.\n");
         return 1;
     }
     return 0;
 }
-
 void handle_signal(const int sig) {
     if (sock != -1) {
         fprintf(stderr, "\nReceived signal %d. Closing socket.\n", sig);
@@ -60,13 +58,8 @@ void handle_sigpipe(const int sig)
     }
     exit(0);
 }
-char* get_file_ext(char* filename)
-{
-    
-}
-
-int main(int argc, char* argv[])
-{
+int main(int argc, char *argv[]) {
+    //TODO 自己的这部分代码放进来
     /* register signal handler */
     /* process termination signals */
     signal(SIGTERM, handle_signal);
@@ -210,9 +203,10 @@ int main(int argc, char* argv[])
                 now_info = localtime(&now_date);     
                 strftime(date_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", now_info);
                 strcat(buf, date_buf);
+
                 strcat(buf,"\r\nContent-Length: ");
                 char len_buf[10];
-                sprintf(len_buf, "%d", stat_buf.st_size);
+                sprintf(len_buf, "%ld", stat_buf.st_size);
                 strcat(buf,len_buf);
 
                 strcat(buf,"\r\nContent-type: ");
@@ -248,8 +242,36 @@ int main(int argc, char* argv[])
 
             else if(!strcmp(request->http_method,"HEAD")){
                 memset(buf, 0, BUF_SIZE);
-                strcat(buf,"HTTP/1.1 200 OK\r\n");
+                strcat(buf,"HTTP/1.1 200 OK");
+                strcat(buf,"\r\nServer: liso/1.1");
 
+                strcat(buf,"\r\nDate: ");
+                time_t now_date;
+                struct tm *now_info;
+                char date_buf[35];
+                time(&now_date);        
+                now_info = localtime(&now_date);     
+                strftime(date_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", now_info);
+                strcat(buf, date_buf);
+                
+                struct stat stat_buf;
+                strcat(buf,"\r\nContent-Length: ");
+                char len_buf[10];
+                sprintf(len_buf, "%d", stat_buf.st_size);
+                strcat(buf,len_buf);
+
+                strcat(buf,"\r\nContent-type: ");
+
+                strcat(buf,"\r\nLast-modified: ");
+                time_t modi_date=stat_buf.st_mtime;
+                struct tm *modi_info;
+                char modi_buf[35];
+                time(&modi_date);        
+                modi_info = gmtime(&modi_date);     
+                strftime(modi_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", modi_info);
+                strcat(buf, modi_buf);
+                
+                strcat(buf,"\r\nConnection: keep-alive\r\n");
             }
             else if(!strcmp(request->http_method,"POST")){
                 
@@ -296,3 +318,4 @@ int main(int argc, char* argv[])
 
     return EXIT_SUCCESS;
 }
+
