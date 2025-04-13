@@ -56,6 +56,12 @@ void handle_sigpipe(const int sig)
     }
     exit(0);
 }
+
+
+
+
+
+
 int main(int argc, char *argv[]) {
     //TODO 自己的这部分代码放进来
     /* register signal handler */
@@ -153,6 +159,7 @@ int main(int argc, char *argv[]) {
                 memset(buf, 0, BUF_SIZE);
                 
                 char msg[MAX_RESPINSEBODY_BYTE];
+                memset(msg, 0, MAX_RESPINSEBODY_BYTE);
                 char url[100]="./static_site/";
                 if(!strcmp(request->http_uri,"/"))
                     strcat(url,"index.html");
@@ -208,7 +215,7 @@ int main(int argc, char *argv[]) {
                 strcat(buf,len_buf);
 
                 strcat(buf,"\r\nContent-type: ");
-                char ext[10];
+                char ext[10]="";
                 int n=sizeof(url)/sizeof(url[0]);
                 int i;
                 for(i=n-1;i>=0;i--)
@@ -218,12 +225,14 @@ int main(int argc, char *argv[]) {
                 }
                 strcpy(ext,url+i+1);
                 char file_type[20];
+                memset(file_type,0,sizeof(file_type));
                 if(!strcmp(ext,"html")||!strcmp(ext,"css"))
                     strcat(file_type,"text/");
                 else if(!strcmp(ext,"png")||!strcmp(ext,"jpeg")||!strcmp(ext,"gif"))
                     strcat(file_type,"image/");
                 strcat(file_type,ext);
                 strcat(buf,file_type);
+                
                 
                 strcat(buf,"\r\nLast-modified: ");
                 time_t modi_date=stat_buf.st_mtime;
@@ -239,6 +248,35 @@ int main(int argc, char *argv[]) {
             }
 
             else if(!strcmp(request->http_method,"HEAD")){
+                char url[100]="./static_site/";
+                if(!strcmp(request->http_uri,"/"))
+                    strcat(url,"index.html");
+                else
+                    strcat(url,request->http_uri);
+
+                struct stat stat_buf;
+                memset(&stat_buf,0,sizeof(stat_buf));
+                if(stat(url,&stat_buf)==-1){
+                    switch (errno)
+                    {
+                    case ENOENT:
+                        fprintf(stdout,"No file %s exists.\n",url);break;
+                    case ENOTDIR:
+                        fprintf(stdout,"The dictory in the url isn't real.\n");break;
+                    case ELOOP:
+                        fprintf(stdout,"There are too many symbol problems in wanted open file.\n");break;
+                    case EFAULT:
+                        fprintf(stdout,"%s us invaild pointer.\n");break;
+                    default:
+                        fprintf(stdout,"No matched errno.\n");
+                    }
+                    exception=404;
+                    memset(buf, 0, BUF_SIZE);
+                    break;
+                }
+
+
+
                 memset(buf, 0, BUF_SIZE);
                 strcat(buf,"HTTP/1.1 200 OK");
                 strcat(buf,"\r\nServer: liso/1.1");
@@ -252,7 +290,7 @@ int main(int argc, char *argv[]) {
                 strftime(date_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", now_info);
                 strcat(buf, date_buf);
                 
-                struct stat stat_buf;
+                
                 strcat(buf,"\r\nContent-Length: ");
                 char len_buf[10];
                 sprintf(len_buf, "%d", stat_buf.st_size);
@@ -284,6 +322,7 @@ int main(int argc, char *argv[]) {
 
             if(send(client_sock, buf, strlen(buf), 0) < 0)break;
             fprintf(stdout,"Send back\n");
+            free(request);
         } 
 
         memset(buf, 0, BUF_SIZE);
