@@ -31,6 +31,7 @@
 
 int sock = -1, client_sock = -1;
 char buf[BUF_SIZE];
+char problems[BUF_SIZE];
 
 int exception = 200;
 const int MAX_RESPINSEBODY_BYTE = 8192;
@@ -62,6 +63,7 @@ void handle_sigpipe(const int sig)
     }
     exit(0);
 }
+
 
 int main(int argc, char *argv[])
 {
@@ -135,6 +137,7 @@ int main(int argc, char *argv[])
         while (1)
         {
             memset(buf, 0, BUF_SIZE);
+            memset(problems,0,BUF_SIZE);
             int readret = recv(client_sock, buf, BUF_SIZE, 0);
             if (readret < 0)
                 break;
@@ -143,29 +146,32 @@ int main(int argc, char *argv[])
 
             if (request == NULL)
             {
+                strcat(problems,"Requset parse failed.\n");
                 exception = 400;
                 break;
             }
 
             if (strcmp(request->http_version, "HTTP/1.1"))
             {
+                strcat(problems,"Don't support HTTP version");
+                strcat(problems,request->http_version);
+                strcat(problems,".\n");
                 exception = 505;
                 break;
             }
 
             if (sizeof(request->headers) > MAX_HEADER_BYTE)
             {
+                strcat(problems,"The requset headers are too large.\n");
                 exception = 400;
                 break;
             }
 
             int isImplement = 1;
-            if (!strcmp(request->http_method, "GET"))
+            if (!strcmp(request->http_method, "GET")||!strcmp(request->http_method, "HEAD"))
             {
                 memset(buf, 0, BUF_SIZE);
 
-                char msg[MAX_RESPINSEBODY_BYTE];
-                memset(msg, 0, MAX_RESPINSEBODY_BYTE);
                 char url[100] = "./static_site/";
                 if (!strcmp(request->http_uri, "/"))
                     strcat(url, "index.html");
@@ -178,35 +184,29 @@ int main(int argc, char *argv[])
                     switch (errno)
                     {
                     case ENOENT:
-                        fprintf(stdout, "No file %s exists.\n", url);
+                        strcat(problems,"File does not exist: ");
+                        strcat(problems,url);
+                        strcat(problems,".\n");
                         break;
                     case ENOTDIR:
-                        fprintf(stdout, "The dictory in the url isn't real.\n");
+                        strcat(problems, "The dictory in the url isn't real.\n");
                         break;
                     case ELOOP:
-                        fprintf(stdout, "There are too many symbol problems in wanted open file.\n");
+                        strcat(problems, "There are too many symbol problems in wanted open file.\n");
                         break;
                     case EFAULT:
-                        fprintf(stdout, "%s us invaild pointer.\n");
+                        strcat(problems, "Invaild pointer.\n");
                         break;
                     default:
-                        fprintf(stdout, "No matched errno.\n");
+                        strcat(problems, "No matched errno.\n");
                     }
                     exception = 404;
                     memset(buf, 0, BUF_SIZE);
                     break;
                 }
 
-                const int fd_in = open(url, O_RDONLY);
-                if (fd_in < 0)
-                {
-                    fprintf(stdout, "Failed to open the file\n");
-                    exception = 404;
-                    memset(buf, 0, BUF_SIZE);
-                    break;
-                }
 
-                const int readRet = (int)read(fd_in, msg, BUFSIZ);
+                
 
                 strcat(buf, "HTTP/1.1 200 OK");
                 strcat(buf, "\r\nServer: ");
@@ -255,76 +255,45 @@ int main(int argc, char *argv[])
                 strcat(buf, modi_buf);
 
                 strcat(buf, "\r\nConnection: keep-alive\r\n\r\n");
-                strcat(buf, msg);
-            }
 
-            else if (!strcmp(request->http_method, "HEAD"))
-            {
-                char url[100] = "./static_site/";
-                if (!strcmp(request->http_uri, "/"))
-                    strcat(url, "index.html");
-                else
-                    strcat(url, request->http_uri);
 
-                struct stat stat_buf;
-                memset(&stat_buf, 0, sizeof(stat_buf));
-                if (stat(url, &stat_buf) == -1)
+                if(!strcmp(request->http_method, "GET"))
                 {
-                    switch (errno)
-                    {
-                    case ENOENT:
-                        fprintf(stdout, "No file %s exists.\n", url);
-                        break;
-                    case ENOTDIR:
-                        fprintf(stdout, "The dictory in the url isn't real.\n");
-                        break;
-                    case ELOOP:
-                        fprintf(stdout, "There are too many symbol problems in wanted open file.\n");
-                        break;
-                    case EFAULT:
-                        fprintf(stdout, "%s us invaild pointer.\n");
-                        break;
-                    default:
-                        fprintf(stdout, "No matched errno.\n");
-                    }
+                char msg[MAX_RESPINSEBODY_BYTE];
+                memset(msg, 0, MAX_RESPINSEBODY_BYTE);
+                const int fd_in = open(url, O_RDONLY);
+                if (fd_in < 0)
+                {
+                    strcat(problems, "Failed to open the file\n");
                     exception = 404;
                     memset(buf, 0, BUF_SIZE);
                     break;
                 }
 
-                memset(buf, 0, BUF_SIZE);
-                strcat(buf, "HTTP/1.1 200 OK");
-                strcat(buf, "\r\nServer: liso/1.1");
+                const int readRet = (int)read(fd_in, msg, BUFSIZ);
+                strcat(buf, msg);
+                }
+                
 
-                strcat(buf, "\r\nDate: ");
+                if(strlen(buf)<1000)
+                    fprintf(stdout,"%s - - [%s] \"%s %s %s\" %d -\n",inet_ntoa(cli_addr.sin_addr),date_buf,request->http_method,request->http_uri,request->http_version,exception);
+                else
+                    fprintf(stdout,"%s - - [%s] \"%s %s %s\" %d %d\n",inet_ntoa(cli_addr.sin_addr),date_buf,request->http_method,request->http_uri,request->http_version,exception,strlen(buf));
+            }
+
+            else if (!strcmp(request->http_method, "POST"))
+            {
                 time_t now_date;
                 struct tm *now_info;
                 char date_buf[35];
                 time(&now_date);
                 now_info = localtime(&now_date);
                 strftime(date_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", now_info);
-                strcat(buf, date_buf);
 
-                strcat(buf, "\r\nContent-Length: ");
-                char len_buf[10];
-                sprintf(len_buf, "%d", stat_buf.st_size);
-                strcat(buf, len_buf);
-
-                strcat(buf, "\r\nContent-type: ");
-
-                strcat(buf, "\r\nLast-modified: ");
-                time_t modi_date = stat_buf.st_mtime;
-                struct tm *modi_info;
-                char modi_buf[35];
-                time(&modi_date);
-                modi_info = gmtime(&modi_date);
-                strftime(modi_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", modi_info);
-                strcat(buf, modi_buf);
-
-                strcat(buf, "\r\nConnection: keep-alive\r\n");
-            }
-            else if (!strcmp(request->http_method, "POST"))
-            {
+                if(strlen(buf)<1000)
+                    fprintf(stdout,"%s - - [%s] \"%s %s %s\" %d -\n",inet_ntoa(cli_addr.sin_addr),date_buf,request->http_method,request->http_uri,request->http_version,exception);
+                else
+                    fprintf(stdout,"%s - - [%s] \"%s %s %s\" %d %d\n",inet_ntoa(cli_addr.sin_addr),date_buf,request->http_method,request->http_uri,request->http_version,exception,strlen(buf)); 
             }
             else
                 isImplement = 0;
@@ -358,6 +327,18 @@ int main(int argc, char *argv[])
             strcat(buf, "HTTP/1.1 505 HTTP Version not supported\r\n\r\n");
             break;
         }
+
+        if(exception!=200)
+        {
+            time_t error_date;
+            struct tm *error_now_info;
+            char error_date_buf[35];
+            time(&error_date);
+            error_now_info = localtime(&error_date);
+            strftime(error_date_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", error_now_info);
+            fprintf(stdout,"[%s] [core: error] [pid %d:tid %d] [client %s] %s\n",error_date_buf,getpid(),getgid(),inet_ntoa(cli_addr.sin_addr),problems);
+        }
+
         if (send(client_sock, buf, strlen(buf), 0) < 0)
         {
             fprintf(stdout, "Send back failed");
