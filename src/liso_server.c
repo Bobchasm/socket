@@ -26,15 +26,15 @@
 #include "parse.h"
 
 #define ECHO_PORT 9999
-#define BUF_SIZE 4096
-#define MAX_HEADER_BYTE 8192
+#define BUF_SIZE 16384
+#define MAX_HEADER_BYTE 16384
 
 int sock = -1, client_sock = -1;
 char buf[BUF_SIZE];
 char problems[BUF_SIZE];
 
 int exception = 200;
-const int MAX_RESPINSEBODY_BYTE = 8192;
+const int MAX_RESPINSEBODY_BYTE = 16384;
 char SERVER_NAME[20] = "liso/1.1";
 
 int close_socket(int sock)
@@ -142,6 +142,13 @@ int main(int argc, char *argv[])
             if (readret < 0)
                 break;
             fprintf(stdout, "Received (total %d bytes):%s \n", readret, buf);
+
+            // char* store[64];
+            // memset(store,0,sizeof(store));
+            // int requestAmount=split(buf,store);
+            // for(int i=0;i<requestAmount;i++)
+            //     fprintf(stdout,"--------\r\n%s----------\r\n",store[i]);
+
             Request *request = parse(buf, readret, sock);
 
             if (request == NULL)
