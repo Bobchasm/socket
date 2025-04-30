@@ -22,7 +22,7 @@
 #include <fcntl.h>
 
 #define ECHO_PORT 9999
-#define BUF_SIZE 4096
+#define BUF_SIZE 16384
 
 int main(int argc, char* argv[])
 {
@@ -67,7 +67,17 @@ int main(int argc, char* argv[])
 		printf("Failed to open the file\n");
 		return 0;
 	}
-    const int readRet = (int) read(fd_in, msg, BUFSIZ);
+
+    char buffer[BUF_SIZE];
+
+    int readRet = (int) read(fd_in, buffer, BUFSIZ);
+    strcat(msg,buffer);
+    while(readRet>0)
+    {
+        memset(buffer,0,sizeof(buffer));
+        readRet = (int) read(fd_in, buffer, BUFSIZ);
+        strcat(msg,buffer);
+    }
     
     int bytes_received;
     fprintf(stdout, "========Sending========\r\n%s", msg);
