@@ -26,15 +26,15 @@
 #include "parse.h"
 
 #define ECHO_PORT 9999
-#define BUF_SIZE 16384
-#define MAX_HEADER_BYTE 16384
+#define BUF_SIZE 163840
+#define MAX_HEADER_BYTE 163840
 
 int sock = -1, client_sock = -1;
 char buf[BUF_SIZE];
 char problems[BUF_SIZE];
 
 int exception = 200;
-const int MAX_RESPINSEBODY_BYTE = 16384;
+const int MAX_RESPINSEBODY_BYTE = 163840;
 char SERVER_NAME[20] = "liso/1.1";
 
 int close_socket(int sock)
@@ -63,6 +63,72 @@ void handle_sigpipe(const int sig)
     }
     exit(0);
 }
+
+
+char** split_requests(const char* buffer, int* num_requests) {
+    char** requests = NULL;
+    int count = 0;
+    const char* current = buffer;
+
+    while (1) {
+        // 查找分割符 "\r\n\r\n"
+        const char* found = strstr(current, "\r\n\r\n");
+        
+        if (found == NULL) {
+            // 处理剩余内容
+            //fprintf(stdout,"null!!!!!!!!!!!!!!!!!!\r\n");
+            if (*current != '\0') {
+                size_t len = strlen(current);
+                char* request = (char*)malloc(len + 1);
+                if (request == NULL) {
+                    perror("Memory allocation failed");
+                    exit(EXIT_FAILURE);
+                }
+                memcpy(request, current, len);
+                request[len] = '\0';
+                
+                // 扩展数组并添加请求
+                char** temp = (char**)realloc(requests, (count + 1) * sizeof(char*));
+                if (temp == NULL) {
+                    perror("Memory allocation failed");
+                    exit(EXIT_FAILURE);
+                }
+                requests = temp;
+                requests[count++] = request;
+            }
+            break;
+        } else {
+            // 计算当前请求长度
+            size_t len = found - current;
+            if (len > 0) {  // 忽略空请求
+                char* request = (char*)malloc(len + 1);
+                if (request == NULL) {
+                    perror("Memory allocation failed");
+                    exit(EXIT_FAILURE);
+                }
+                memcpy(request, current, len);
+                request[len] = '\0';
+
+                // 扩展数组并添加请求
+                char** temp = (char**)realloc(requests, (count + 1) * sizeof(char*));
+                if (temp == NULL) {
+                    perror("Memory allocation failed");
+                    exit(EXIT_FAILURE);
+                }
+                requests = temp;
+                requests[count++] = request;
+            }
+            // 跳过分割符（4个字符：\r\n\r\n）
+            current = found + 4;
+        }
+        //fprintf(stdout,"\r\n--------\r\n%s\r\n----------\r\n",requests[count-1]);
+    }
+
+    *num_requests = count;
+    return requests;
+}
+
+
 
 
 int main(int argc, char *argv[])
@@ -141,13 +207,13 @@ int main(int argc, char *argv[])
             int readret = recv(client_sock, buf, BUF_SIZE, 0);
             if (readret < 0)
                 break;
-            fprintf(stdout, "Received (total %d bytes):%s \n", readret, buf);
+            fprintf(stdout, "Received (total %d bytes):\r\n\r\n%s\r\n", readret, buf);
 
-            // char* store[64];
-            // memset(store,0,sizeof(store));
-            // int requestAmount=split(buf,store);
-            // for(int i=0;i<requestAmount;i++)
-            //     fprintf(stdout,"--------\r\n%s----------\r\n",store[i]);
+            int requestAmount=0;
+            char** store;
+            memset(store,0,sizeof(store));
+            store=split_requests(buf,&requestAmount);
+            //fprintf(stdout,"requestAmount:%d\r\n",requestAmount);
 
             Request *request = parse(buf, readret, sock);
 

@@ -60,6 +60,8 @@
   "files.associations": {
     "parse.h": "c",
     "stat.h": "c",
-    "unistd.h": "c"
+    "unistd.h": "c",
+    "string.h": "c",
+    "fcntl.h": "c"
   }
 }
