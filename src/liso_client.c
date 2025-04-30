@@ -22,7 +22,7 @@
 #include <fcntl.h>
 
 #define ECHO_PORT 9999
-#define BUF_SIZE 163840
+#define BUF_SIZE 16384
 
 int main(int argc, char* argv[])
 {
