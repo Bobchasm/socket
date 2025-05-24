@@ -216,7 +216,7 @@ int main(int argc, char *argv[])
                 continue;
             }
             
-            fprintf(stdout, "New connection from %s:%d\n", inet_ntoa(cli_addr.sin_addr), ntohs(cli_addr.sin_port));
+            fprintf(stdout, "New connection from %s:%d in fd %d\r\n", inet_ntoa(cli_addr.sin_addr), ntohs(cli_addr.sin_port),client_sock);
             
             for (int i = 0; i < MAX_CLIENTS; i++)
             {
@@ -237,9 +237,8 @@ int main(int argc, char *argv[])
                 
                 if (readret == 0)
                 {
-                    //----- 客户端断开连接
                     getpeername(client_sockets[i], (struct sockaddr*)&cli_addr, &cli_size);
-                    fprintf(stdout, "Closed connection from %s:%d\n", inet_ntoa(cli_addr.sin_addr), ntohs(cli_addr.sin_port));
+                    fprintf(stdout, "Closed connection from %s:%d in fd %d\r\n", inet_ntoa(cli_addr.sin_addr), ntohs(cli_addr.sin_port),client_sockets[i]);
                     close_socket(client_sockets[i]);
                     client_sockets[i] = 0;
                 }
@@ -264,7 +263,7 @@ int main(int argc, char *argv[])
                     
                     for (int j = 0; j < requestAmount; j++)
                     {
-                        fprintf(stdout, "i=%d\r\n", j);
+                        //fprintf(stdout, "i=%d\r\n", j);
                         
                         char buffer[BUF_SIZE];
                         memset(buffer, 0, sizeof(buffer));
@@ -416,3 +415,8 @@ int main(int argc, char *argv[])
     close_socket(sock);
     return EXIT_SUCCESS;
 }
+
+//Closed connection from 127.0.0.1:43254 in fd 4
+//Closed connection from 127.0.0.1:44210 in fd 5
+//New connection from 127.0.0.1:43254 in fd 4
+//New connection from 127.0.0.1:44210 in fd 5
