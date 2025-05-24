@@ -32,7 +32,6 @@
 #define MAX_CLIENTS 1024
 
 int sock = -1, client_sock = -1;
-char buf[BUF_SIZE];
 char problems[BUF_SIZE];
 
 int exception = 200;
@@ -84,14 +83,14 @@ char **split_requests(const char *target, int *num)
                 char *request = (char *)malloc(len + 1);
                 if (request == NULL)
                     exit(EXIT_FAILURE);
-                
+
                 memcpy(request, flag, len + 4);
                 request[len + 4] = '\0';
 
                 char **temp = (char **)realloc(requests, (count + 5) * sizeof(char *));
                 if (temp == NULL)
                     exit(EXIT_FAILURE);
-            
+
                 requests = temp;
                 requests[count++] = request;
             }
@@ -111,7 +110,7 @@ char **split_requests(const char *target, int *num)
                 char **temp = (char **)realloc(requests, (count + 5) * sizeof(char *));
                 if (temp == NULL)
                     exit(EXIT_FAILURE);
-                
+
                 requests = temp;
                 requests[count++] = request;
             }
@@ -141,7 +140,6 @@ int main(int argc, char *argv[])
     // ssize_t readret;
     socklen_t cli_size;
     struct sockaddr_in addr, cli_addr;
-
     int client_sock, max_sd, activity;
     int client_sockets[MAX_CLIENTS] = {0};  //----- 客户端socket数组
     fd_set readfds;  //----- 文件描述符集合
@@ -185,411 +183,191 @@ int main(int argc, char *argv[])
     /* finally, loop waiting for input and then write it back */
     while (1)
     {
-        //----- 清空文件描述符集合
-        FD_ZERO(&readfds);
-        
-        //----- 添加服务器socket到集合
-        FD_SET(sock, &readfds);
-        max_sd = sock;
-        
-        //----- 添加客户端socket到集合
-        for (int i = 0; i < MAX_CLIENTS; i++)
+        cli_size = sizeof(cli_addr);
+        fprintf(stdout, "Waiting for connection...\n");
+        client_sock = accept(sock, (struct sockaddr *)&cli_addr, &cli_size);
+        if (client_sock == -1)
         {
-            if (client_sockets[i] > 0)
-            {
-                FD_SET(client_sockets[i], &readfds);
-                if (client_sockets[i] > max_sd)
-                    max_sd = client_sockets[i];
-            }
+            close(sock);
+            fprintf(stderr, "Error accepting connection.\n");
+            return EXIT_FAILURE;
         }
-        
-        //----- 使用select等待活动
-        activity = select(max_sd + 1, &readfds, NULL, NULL, NULL);
-        
-        if ((activity < 0) && (errno != EINTR))
+        fprintf(stdout, "New connection from %s:%d\n", inet_ntoa(cli_addr.sin_addr), ntohs(cli_addr.sin_port));
+
+        while (1)
         {
-            fprintf(stderr, "Select error.\n");
-        }
-        
-        //----- 检查是否有新的连接
-        if (FD_ISSET(sock, &readfds))
-        {
-            cli_size = sizeof(cli_addr);
-            if ((client_sock = accept(sock, (struct sockaddr *)&cli_addr, &cli_size)) < 0)
+            memset(buf, 0, BUF_SIZE);
+            //memset(problems, 0, BUF_SIZE);
+            int readret = recv(client_sock, buf, BUF_SIZE, 0);
+            if (readret < 0)
+                break;
+            fprintf(stdout, "Received (total %d bytes):\r\n\r\n%s\r\n", readret, buf);
+
+            int requestAmount = 0;
+            char **store;
+            store = split_requests(buf, &requestAmount);
+
+            if(requestAmount==0)
+                break;
+
+            memset(buf, 0, sizeof(BUF_SIZE));
+
+            for (int i = 0; i < requestAmount; i++)
             {
-                fprintf(stderr, "Accept error.\n");
-                continue;
-            }
-            
-            fprintf(stdout, "New connection from %s:%d\n", inet_ntoa(cli_addr.sin_addr), ntohs(cli_addr.sin_port));
-            
-            //----- 将新socket添加到数组
-            for (int i = 0; i < MAX_CLIENTS; i++)
-            {
-                if (client_sockets[i] == 0)
+                fprintf(stdout,"i=%d\r\n",i);
+
+                char buffer[BUF_SIZE];
+                memset(buffer,0,sizeof(buffer));
+
+                if(!strcmp(store[i],"\r\n"))
+                    continue;
+
+                Request *request = parse(store[i], strlen(store[i]), sock);
+
+                if (request == NULL)
                 {
-                    client_sockets[i] = client_sock;
-                    break;
+                    strcat(buffer, "HTTP/1.1 400 Bad request\r\n\r\n");
+                    strcat(buf,buffer);
+                    continue;
                 }
-            }
-        }
-        // while (1)
-        // {
-        //     memset(buf, 0, BUF_SIZE);
-        //     //memset(problems, 0, BUF_SIZE);
-        //     int readret = recv(client_sock, buf, BUF_SIZE, 0);
-        //     if (readret < 0)
-        //         break;
-        //     fprintf(stdout, "Received (total %d bytes):\r\n\r\n%s\r\n", readret, buf);
 
-        //     int requestAmount = 0;
-        //     char **store;
-        //     store = split_requests(buf, &requestAmount);
-
-        //     if(requestAmount==0)
-        //         break;
-
-        //     memset(buf, 0, sizeof(BUF_SIZE));
-
-        //     for (int i = 0; i < requestAmount; i++)
-        //     {
-        //         fprintf(stdout,"i=%d\r\n",i);
-
-        //         char buffer[BUF_SIZE];
-        //         memset(buffer,0,sizeof(buffer));
-
-        //         if(!strcmp(store[i],"\r\n"))
-        //             continue;
-
-        //         Request *request = parse(store[i], strlen(store[i]), sock);
-
-        //         if (request == NULL)
-        //         {
-        //             strcat(buffer, "HTTP/1.1 400 Bad request\r\n\r\n");
-        //             strcat(buf,buffer);
-        //             continue;
-        //         }
-
-        //         if (strcmp(request->http_version, "HTTP/1.1"))
-        //         {
-        //             strcat(buffer, "HTTP/1.1 505 HTTP Version not supported\r\n\r\n");
-        //             strcat(buf,buffer);
-        //             continue;
-        //         }
-
-        //         if (sizeof(request->headers) > MAX_HEADER_BYTE)
-        //         {
-        //             strcat(buffer, "HTTP/1.1 400 Bad request\r\n\r\n");
-        //             strcat(buf,buffer);
-        //             continue;
-        //         }
-
-        //         int isImplement = 1;
-        //         if (!strcmp(request->http_method, "GET") || !strcmp(request->http_method, "HEAD"))
-        //         {
-        //             char url[100] = "./static_site/";
-        //             if (!strcmp(request->http_uri, "/"))
-        //                 strcat(url, "index.html");
-        //             else
-        //                 strcat(url, request->http_uri);
-
-        //             struct stat stat_buf;
-        //             if (stat(url, &stat_buf) == -1)
-        //             {
-        //                 strcat(buffer, "HTTP/1.1 404 Not Found\r\n\r\n");
-        //                 strcat(buf,buffer);
-        //                 continue;
-        //             }
-
-        //             strcat(buffer, "HTTP/1.1 200 OK");
-        //             strcat(buffer, "\r\nServer: ");
-        //             strcat(buffer, SERVER_NAME);
-
-        //             strcat(buffer, "\r\nDate: ");
-        //             time_t now_date;
-        //             struct tm *now_info;
-        //             char date_buf[35];
-        //             time(&now_date);
-        //             now_info = localtime(&now_date);
-        //             strftime(date_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", now_info);
-        //             strcat(buffer, date_buf);
-
-        //             strcat(buffer, "\r\nContent-Length: ");
-        //             char len_buf[10];
-        //             sprintf(len_buf, "%ld", stat_buf.st_size);
-        //             strcat(buffer, len_buf);
-
-        //             strcat(buffer, "\r\nContent-type: ");
-        //             char ext[10] = "";
-        //             int n = sizeof(url) / sizeof(url[0]);
-        //             int i;
-        //             for (i = n - 1; i >= 0; i--)
-        //             {
-        //                 if (url[i] == '.')
-        //                     break;
-        //             }
-        //             strcpy(ext, url + i + 1);
-        //             char file_type[20];
-        //             memset(file_type, 0, sizeof(file_type));
-        //             if (!strcmp(ext, "html") || !strcmp(ext, "css"))
-        //                 strcat(file_type, "text/");
-        //             else if (!strcmp(ext, "png") || !strcmp(ext, "jpeg") || !strcmp(ext, "gif"))
-        //                 strcat(file_type, "image/");
-        //             strcat(file_type, ext);
-        //             strcat(buffer, file_type);
-
-        //             strcat(buffer, "\r\nLast-modified: ");
-        //             time_t modi_date = stat_buf.st_mtime;
-        //             struct tm *modi_info;
-        //             char modi_buf[35];
-        //             time(&modi_date);
-        //             modi_info = gmtime(&modi_date);
-        //             strftime(modi_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", modi_info);
-        //             strcat(buffer, modi_buf);
-
-        //             strcat(buffer, "\r\nConnection: keep-alive\r\n\r\n");
-
-        //             if (!strcmp(request->http_method, "GET"))
-        //             {
-        //                 char msg[MAX_RESPINSEBODY_BYTE];
-        //                 memset(msg, 0, MAX_RESPINSEBODY_BYTE);
-        //                 const int fd_in = open(url, O_RDONLY);
-        //                 if (fd_in < 0)
-        //                 {
-        //                     memset(buffer, 0, BUF_SIZE);
-        //                     strcat(buffer, "HTTP/1.1 404 Not Found\r\n\r\n");
-        //                     strcat(buf,buffer);
-        //                     continue;
-        //                 }
-
-        //                 int readRet = (int)read(fd_in, msg, BUFSIZ);
-        //                 strcat(buffer, msg);
-        //                 strcat(buffer,"\r\n\r\n");
-        //             }
-
-        //             strcat(buf,buffer);
-        //         }
-
-        //         else if (!strcmp(request->http_method, "POST"))
-        //         {
-        //             time_t now_date;
-        //             struct tm *now_info;
-        //             char date_buf[35];
-        //             time(&now_date);
-        //             now_info = localtime(&now_date);
-        //             strftime(date_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", now_info);
-        //         }
-        //         else
-        //             isImplement = 0;
-
-        //         if (!isImplement)
-        //         {
-        //             memset(buffer, 0, BUF_SIZE);
-        //             strcat(buffer, "HTTP/1.1 501 Not Implemented\r\n\r\n");
-        //             strcat(buf,buffer);
-        //         }
-
-        //         free(request);
-        //     }
-
-
-        //     if (send(client_sock, buf, strlen(buf), 0) < 0)
-        //     {
-        //         fprintf(stdout, "Send back failed\r\n");
-        //         break;
-        //     }
-        // }
-
-        // if (close_socket(client_sock))
-        // {
-        //     close_socket(sock);
-        //     fprintf(stderr, "Error closing client socket.\n");
-        //     return EXIT_FAILURE;
-        // }
-        // fprintf(stdout, "Closed connection from %s:%d\n", inet_ntoa(cli_addr.sin_addr), ntohs(cli_addr.sin_port));
-        for (int i = 0; i < MAX_CLIENTS; i++)
-        {
-            if (client_sockets[i] > 0 && FD_ISSET(client_sockets[i], &readfds))
-            {
-                memset(buf, 0, BUF_SIZE);
-                int readret = recv(client_sockets[i], buf, BUF_SIZE, 0);
-                
-                if (readret == 0)
+                if (strcmp(request->http_version, "HTTP/1.1"))
                 {
-                    //----- 客户端断开连接
-                    getpeername(client_sockets[i], (struct sockaddr*)&cli_addr, &cli_size);
-                    fprintf(stdout, "Closed connection from %s:%d\n", inet_ntoa(cli_addr.sin_addr), ntohs(cli_addr.sin_port));
-                    close_socket(client_sockets[i]);
-                    client_sockets[i] = 0;
+                    strcat(buffer, "HTTP/1.1 505 HTTP Version not supported\r\n\r\n");
+                    strcat(buf,buffer);
+                    continue;
                 }
-                else if (readret < 0)
+
+                if (sizeof(request->headers) > MAX_HEADER_BYTE)
                 {
-                    fprintf(stderr, "Recv error.\n");
-                    close_socket(client_sockets[i]);
-                    client_sockets[i] = 0;
+                    strcat(buffer, "HTTP/1.1 400 Bad request\r\n\r\n");
+                    strcat(buf,buffer);
+                    continue;
                 }
-                else
+
+                int isImplement = 1;
+                if (!strcmp(request->http_method, "GET") || !strcmp(request->http_method, "HEAD"))
                 {
-                    fprintf(stdout, "Received (total %d bytes):\r\n\r\n%s\r\n", readret, buf);
-                    
-                    int requestAmount = 0;
-                    char **store;
-                    store = split_requests(buf, &requestAmount);
-                    
-                    if (requestAmount == 0)
-                        continue;
-                        
-                    memset(buf, 0, sizeof(BUF_SIZE));
-                    
-                    for (int j = 0; j < requestAmount; j++)
+                    char url[100] = "./static_site/";
+                    if (!strcmp(request->http_uri, "/"))
+                        strcat(url, "index.html");
+                    else
+                        strcat(url, request->http_uri);
+
+                    struct stat stat_buf;
+                    if (stat(url, &stat_buf) == -1)
                     {
-                        fprintf(stdout, "i=%d\r\n", j);
-                        
-                        char buffer[BUF_SIZE];
-                        memset(buffer, 0, sizeof(buffer));
-                        
-                        if (!strcmp(store[j], "\r\n"))
-                            continue;
-                            
-                        Request *request = parse(store[j], strlen(store[j]), client_sockets[i]);
-                        
-                        if (request == NULL)
-                        {
-                            strcat(buffer, "HTTP/1.1 400 Bad request\r\n\r\n");
-                            strcat(buf, buffer);
-                            continue;
-                        }
-                        
-                        if (strcmp(request->http_version, "HTTP/1.1"))
-                        {
-                            strcat(buffer, "HTTP/1.1 505 HTTP Version not supported\r\n\r\n");
-                            strcat(buf, buffer);
-                            continue;
-                        }
-                        
-                        if (sizeof(request->headers) > MAX_HEADER_BYTE)
-                        {
-                            strcat(buffer, "HTTP/1.1 400 Bad request\r\n\r\n");
-                            strcat(buf, buffer);
-                            continue;
-                        }
-                        
-                        int isImplement = 1;
-                        if (!strcmp(request->http_method, "GET") || !strcmp(request->http_method, "HEAD"))
-                        {
-                            char url[100] = "./static_site/";
-                            if (!strcmp(request->http_uri, "/"))
-                                strcat(url, "index.html");
-                            else
-                                strcat(url, request->http_uri);
-                                
-                            struct stat stat_buf;
-                            if (stat(url, &stat_buf) == -1)
-                            {
-                                strcat(buffer, "HTTP/1.1 404 Not Found\r\n\r\n");
-                                strcat(buf, buffer);
-                                continue;
-                            }
-                            
-                            strcat(buffer, "HTTP/1.1 200 OK");
-                            strcat(buffer, "\r\nServer: ");
-                            strcat(buffer, SERVER_NAME);
-                            
-                            strcat(buffer, "\r\nDate: ");
-                            time_t now_date;
-                            struct tm *now_info;
-                            char date_buf[35];
-                            time(&now_date);
-                            now_info = localtime(&now_date);
-                            strftime(date_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", now_info);
-                            strcat(buffer, date_buf);
-                            
-                            strcat(buffer, "\r\nContent-Length: ");
-                            char len_buf[10];
-                            sprintf(len_buf, "%ld", stat_buf.st_size);
-                            strcat(buffer, len_buf);
-                            
-                            strcat(buffer, "\r\nContent-type: ");
-                            char ext[10] = "";
-                            int n = sizeof(url) / sizeof(url[0]);
-                            int k;
-                            for (k = n - 1; k >= 0; k--)
-                            {
-                                if (url[k] == '.')
-                                    break;
-                            }
-                            strcpy(ext, url + k + 1);
-                            char file_type[20];
-                            memset(file_type, 0, sizeof(file_type));
-                            if (!strcmp(ext, "html") || !strcmp(ext, "css"))
-                                strcat(file_type, "text/");
-                            else if (!strcmp(ext, "png") || !strcmp(ext, "jpeg") || !strcmp(ext, "gif"))
-                                strcat(file_type, "image/");
-                            strcat(file_type, ext);
-                            strcat(buffer, file_type);
-                            
-                            strcat(buffer, "\r\nLast-modified: ");
-                            time_t modi_date = stat_buf.st_mtime;
-                            struct tm *modi_info;
-                            char modi_buf[35];
-                            time(&modi_date);
-                            modi_info = gmtime(&modi_date);
-                            strftime(modi_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", modi_info);
-                            strcat(buffer, modi_buf);
-                            
-                            strcat(buffer, "\r\nConnection: keep-alive\r\n\r\n");
-                            
-                            if (!strcmp(request->http_method, "GET"))
-                            {
-                                char msg[MAX_RESPINSEBODY_BYTE];
-                                memset(msg, 0, MAX_RESPINSEBODY_BYTE);
-                                const int fd_in = open(url, O_RDONLY);
-                                if (fd_in < 0)
-                                {
-                                    memset(buffer, 0, BUF_SIZE);
-                                    strcat(buffer, "HTTP/1.1 404 Not Found\r\n\r\n");
-                                    strcat(buf, buffer);
-                                    continue;
-                                }
-                                
-                                int readRet = (int)read(fd_in, msg, BUFSIZ);
-                                strcat(buffer, msg);
-                                strcat(buffer, "\r\n\r\n");
-                            }
-                            
-                            strcat(buf, buffer);
-                        }
-                        else if (!strcmp(request->http_method, "POST"))
-                        {
-                            time_t now_date;
-                            struct tm *now_info;
-                            char date_buf[35];
-                            time(&now_date);
-                            now_info = localtime(&now_date);
-                            strftime(date_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", now_info);
-                        }
-                        else
-                            isImplement = 0;
-                            
-                        if (!isImplement)
+                        strcat(buffer, "HTTP/1.1 404 Not Found\r\n\r\n");
+                        strcat(buf,buffer);
+                        continue;
+                    }
+
+                    strcat(buffer, "HTTP/1.1 200 OK");
+                    strcat(buffer, "\r\nServer: ");
+                    strcat(buffer, SERVER_NAME);
+
+                    strcat(buffer, "\r\nDate: ");
+                    time_t now_date;
+                    struct tm *now_info;
+                    char date_buf[35];
+                    time(&now_date);
+                    now_info = localtime(&now_date);
+                    strftime(date_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", now_info);
+                    strcat(buffer, date_buf);
+
+                    strcat(buffer, "\r\nContent-Length: ");
+                    char len_buf[10];
+                    sprintf(len_buf, "%ld", stat_buf.st_size);
+                    strcat(buffer, len_buf);
+
+                    strcat(buffer, "\r\nContent-type: ");
+                    char ext[10] = "";
+                    int n = sizeof(url) / sizeof(url[0]);
+                    int i;
+                    for (i = n - 1; i >= 0; i--)
+                    {
+                        if (url[i] == '.')
+                            break;
+                    }
+                    strcpy(ext, url + i + 1);
+                    char file_type[20];
+                    memset(file_type, 0, sizeof(file_type));
+                    if (!strcmp(ext, "html") || !strcmp(ext, "css"))
+                        strcat(file_type, "text/");
+                    else if (!strcmp(ext, "png") || !strcmp(ext, "jpeg") || !strcmp(ext, "gif"))
+                        strcat(file_type, "image/");
+                    strcat(file_type, ext);
+                    strcat(buffer, file_type);
+
+                    strcat(buffer, "\r\nLast-modified: ");
+                    time_t modi_date = stat_buf.st_mtime;
+                    struct tm *modi_info;
+                    char modi_buf[35];
+                    time(&modi_date);
+                    modi_info = gmtime(&modi_date);
+                    strftime(modi_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", modi_info);
+                    strcat(buffer, modi_buf);
+
+                    strcat(buffer, "\r\nConnection: keep-alive\r\n\r\n");
+
+                    if (!strcmp(request->http_method, "GET"))
+                    {
+                        char msg[MAX_RESPINSEBODY_BYTE];
+                        memset(msg, 0, MAX_RESPINSEBODY_BYTE);
+                        const int fd_in = open(url, O_RDONLY);
+                        if (fd_in < 0)
                         {
                             memset(buffer, 0, BUF_SIZE);
-                            strcat(buffer, "HTTP/1.1 501 Not Implemented\r\n\r\n");
-                            strcat(buf, buffer);
+                            strcat(buffer, "HTTP/1.1 404 Not Found\r\n\r\n");
+                            strcat(buf,buffer);
+                            continue;
                         }
-                        
-                        free(request);
+
+                        int readRet = (int)read(fd_in, msg, BUFSIZ);
+                        strcat(buffer, msg);
+                        strcat(buffer,"\r\n\r\n");
                     }
-                    
-                    if (send(client_sockets[i], buf, strlen(buf), 0) < 0)
-                    {
-                        fprintf(stdout, "Send back failed\r\n");
-                        close_socket(client_sockets[i]);
-                        client_sockets[i] = 0;
-                    }
+
+                    strcat(buf,buffer);
                 }
+
+                else if (!strcmp(request->http_method, "POST"))
+                {
+                    time_t now_date;
+                    struct tm *now_info;
+                    char date_buf[35];
+                    time(&now_date);
+                    now_info = localtime(&now_date);
+                    strftime(date_buf, 80, "%a, %d %b %Y %H:%M:%S GMT", now_info);
+                }
+                else
+                    isImplement = 0;
+
+                if (!isImplement)
+                {
+                    memset(buffer, 0, BUF_SIZE);
+                    strcat(buffer, "HTTP/1.1 501 Not Implemented\r\n\r\n");
+                    strcat(buf,buffer);
+                }
+
+                free(request);
+            }
+
+
+            if (send(client_sock, buf, strlen(buf), 0) < 0)
+            {
+                fprintf(stdout, "Send back failed\r\n");
+                break;
             }
         }
+
+        if (close_socket(client_sock))
+        {
+            close_socket(sock);
+            fprintf(stderr, "Error closing client socket.\n");
+            return EXIT_FAILURE;
+        }
+        fprintf(stdout, "Closed connection from %s:%d\n", inet_ntoa(cli_addr.sin_addr), ntohs(cli_addr.sin_port));
     }
 
     close_socket(sock);
