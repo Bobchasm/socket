@@ -415,8 +415,3 @@ int main(int argc, char *argv[])
     close_socket(sock);
     return EXIT_SUCCESS;
 }
-
-//Closed connection from 127.0.0.1:43254 in fd 4
-//Closed connection from 127.0.0.1:44210 in fd 5
-//New connection from 127.0.0.1:43254 in fd 4
-//New connection from 127.0.0.1:44210 in fd 5
