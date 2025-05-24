@@ -136,7 +136,6 @@ void log(char *problem,struct sockaddr_in cli_addr)
 
 int main(int argc, char *argv[])
 {
-    // TODO 自己的这部分代码放进来
     /* register signal handler */
     /* process termination signals */
     signal(SIGTERM, handle_signal);
